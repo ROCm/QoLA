@@ -1,20 +1,23 @@
-Subject: CK: backport of ROCm/rocm-libraries#13395 (FMHA forward max logits)
+Subject: CK: backport of ROCm/rocm-libraries#16260 (FMHA forward max logits)
 
-The library part of https://github.com/ROCm/rocm-libraries/pull/13395 (include/ck_tile and the
-01_fmha codegen and API; PR head 63df9a77b9), ported to AITER's CK. Drop this patch once AITER's
+The library part of https://github.com/ROCm/rocm-libraries/pull/16260 (include/ck_tile and the
+01_fmha codegen and API; commit 2f89b6b92e), ported to AITER's CK. Drop this patch once AITER's
 CK includes that PR.
 
 Adds fmha_fwd_args::max_logits_ptr: fp32, same layout as the LSE, sink excluded, -inf for fully
 masked rows. qr, qr_async and qr_async_trload track the exact max logits when the
-kStoreMaxLogits trait is set. Codegen adds _max_logits instances for gfx9/gfx950 (receipts 0 and
+kStoreMaxLogits trait is set. Codegen adds _maxl instances for gfx9/gfx950 (receipts 0 and
 700), which the dispatch picks only when max_logits_ptr is set; existing instances are unchanged.
 
 Differences from the PR diff, due to the older CK: two hunks of fmha_fwd_kernel.hpp (the kernel
-static_assert and the IsSupportedArgument check) were placed by hand, and codegen/ops/fmha_fwd.py
-also imports dataclasses.replace, which the PR's base already imported.
+static_assert and the IsSupportedArgument check) were placed by hand; codegen/ops/fmha_fwd.py
+also imports dataclasses.replace, which the PR's base already imported; and as this CK predates
+pack-GQA and {F_skip_check}, kStoreMaxLogits_ is the last fmha_fwd_traits_ parameter (the PR
+puts it just before kPackGqa_), and the edited codegen lines have no {F_packgqa},
+{F_traits_wrapper_end} or {F_skip_check}.
 
 diff --git a/3rdparty/composable_kernel/example/ck_tile/01_fmha/codegen/ops/fmha_fwd.py b/3rdparty/composable_kernel/example/ck_tile/01_fmha/codegen/ops/fmha_fwd.py
-index 4bb56d56d..2ad045c6f 100644
+index 4bb56d56d..f93cc6495 100644
 --- a/3rdparty/composable_kernel/example/ck_tile/01_fmha/codegen/ops/fmha_fwd.py
 +++ b/3rdparty/composable_kernel/example/ck_tile/01_fmha/codegen/ops/fmha_fwd.py
 @@ -7,7 +7,7 @@ import itertools
@@ -78,7 +81,7 @@ index 4bb56d56d..2ad045c6f 100644
          else:
              n += "_nsink"
 +        if self.F_max_logits == "t":
-+            n += "_max_logits"
++            n += "_maxl"
  
          return n
  
