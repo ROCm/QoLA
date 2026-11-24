@@ -103,8 +103,8 @@ def ensure_aiter_commit(
     3. ``git submodule update --init --recursive --force`` — resyncs CK
        and any other AITER submodules to the recorded commits.
     4. ``git clean -fd`` in AITER and its submodules — removes untracked
-       files, such as those added by previously applied patches; ignored
-       build output is kept.
+       files, such as those added by a patch run that failed before step 6;
+       ignored build output is kept.
     5. Applies every ``*.patch`` file in *patches_dir* in lexicographic
        order via ``git apply --3way``. The first failing patch aborts the
        build with a pointer at the offending file.
@@ -141,14 +141,16 @@ def ensure_aiter_commit(
         print(f"[QoLA] Checking out AITER {target} (was {head})")
     _git(aiter_root, "reset", "--hard", target)
     _git(aiter_root, "submodule", "update", "--init", "--recursive", "--force")
-    # Files added by previously applied patches survive reset --hard, and a patch that adds a file
-    # does not apply over an existing one. Remove untracked files; keep ignored ones (build output).
+    # Untracked files, such as those added by a patch run that failed before the
+    # intent-to-add step below, survive the reset and the submodule update, and a
+    # patch that adds a file does not apply over an existing one. Remove them; keep
+    # ignored ones (build output).
     _git(aiter_root, "clean", "-fd")
     _git(aiter_root, "submodule", "foreach", "--quiet", "--recursive", "git clean -fd")
 
     _apply_patches(aiter_root, patches_dir)
-    # Mark the files the patches added as intent-to-add: tools that key on `git diff HEAD`, like
-    # CK-JIT's blob cache, see them only then.
+    # Mark the files the patches added as intent-to-add: tools that key on
+    # `git diff HEAD`, like CK-JIT's blob cache, see them only then.
     _git(aiter_root, "add", "--intent-to-add", "--all")
     _git(aiter_root, "submodule", "foreach", "--quiet", "--recursive",
          "git add --intent-to-add --all")
