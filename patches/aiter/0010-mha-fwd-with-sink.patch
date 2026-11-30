@@ -79,7 +79,7 @@ index 62132d9ac5..d45109f328 100644
 +// == hdim_q, no bias/dropout/swa/descale.
 +// Returns true if eligible, false otherwise.
 +// ---------------------------------------------------------------------------
-+bool mha_fwd_with_sink_supported(const mha_fwd_args& a)
++bool mha_fwd_with_sink_asm_supported(const mha_fwd_args& a)
 +{
 +    // ---- guard conditions --------------------------------------------------
 +    // Exact match, as in fmha_fwd_with_sink_asm: the asm kernels exist for gfx1250 only.
@@ -109,7 +109,7 @@ index 62132d9ac5..d45109f328 100644
 +                                       const ck_tile::stream_config& s)
 +{
 +    // ---- guard conditions --------------------------------------------------
-+    if (!mha_fwd_with_sink_supported(a)) return -1.f;
++    if (!mha_fwd_with_sink_asm_supported(a)) return -1.f;
 +    if (a.q_descale_ptr || a.k_descale_ptr || a.v_descale_ptr) return -1.f;
 +    if (!a.sink_ptr) return -1.f;
 +    // The kernel ABI needs an LSE buffer even without return_lse (running state).
@@ -253,8 +253,8 @@ index 0f33dd6e00..09f1ef1b04 100644
  #endif
  
 +#if FA_WITH_SINK
-+// Returns whether the sink kernel is supported for the given configuration.
-+__attribute__((visibility("default"))) bool mha_fwd_with_sink_supported(const mha_fwd_args& a);
++// Returns whether mha_fwd() would route this configuration to the ASM sink kernel.
++__attribute__((visibility("default"))) bool mha_fwd_with_sink_asm_supported(const mha_fwd_args& a);
 +#endif
 +
  float fmha_fwd_v3(mha_fwd_args a, const ck_tile::stream_config& s);

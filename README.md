@@ -56,8 +56,9 @@ qola build \
 | `--aiter-commit` | AITER SHA / tag / branch to fetch and checkout (overrides manifest's `[qola] aiter_commit`) |
 | `--patches-dir` | Directory of `*.patch` files applied on top of the AITER checkout (overrides manifest's `[qola] patches_dir`; defaults to `<QoLA repo>/patches/aiter`) |
 | `--output-dir` | Directory for build artifacts |
-| `--arch` | Target GPU architecture (repeatable, e.g. `--arch gfx950`) |
-| `--mode` | Build mode: `pybind` (default) or `cpp_itfs` |
+| `--arch` | Target GPU architecture (repeatable, e.g. `--arch gfx950`); overrides `[build].architectures` |
+| `--namespace` | C++ namespace for the wrappers (`qola::<namespace>::…`), also the `.so` name prefix (`<namespace>_libmha_fwd.so`). Use *instead of* `[qola] namespace` — setting both is an error. Must be a C++ identifier |
+| `--mode` | Build mode: `pybind` (default) or `cpp_itfs`; overrides `[build].mode`, per-module `mode` still wins |
 | `--skip-checkout` | Build against whatever is currently at `--aiter-root` instead of running the checkout + patch step. `--aiter-commit` and `--patches-dir` are ignored when set. See *Skipping the checkout step* below |
 | `--verbose` | Enable verbose build output |
 
@@ -124,23 +125,31 @@ aiter_root = checkout_aiter(manifest_path="example/te-manifest.toml")
 
 The manifest is a TOML file that declares what to build. See [`example/te-manifest.toml`](example/te-manifest.toml) for a full example.
 
+Where one manifest serves several builds, `qola build` takes the per-build values on the command line: `--arch` overrides `[build].architectures` and `--mode` overrides `[build].mode`, while `--namespace` supplies `[qola] namespace` for a manifest that **omits** it -- the namespace must be given in exactly one place (manifest or command line; both is an error, so a build system cannot silently replace what a manifest author wrote). The namespace is also the `.so` name prefix (`te_libmha_fwd.so`; unprefixed `libmha_fwd.so` when no namespace is set). E.g. a manifest without `namespace`, built once per GPU arch family: `qola build -m m.toml -o out_gfx950 --arch gfx950 --namespace te_gfx950`.
+
 ```toml
 [qola]
 aiter_commit = "33f2e6a..."   # Pinned AITER commit
-namespace = "te"               # C++ namespace and .so prefix
+namespace = "te"               # C++ namespace and .so name prefix (or CLI --namespace, not both)
 patches_dir = "patches/aiter"  # Optional; overrides the default <QoLA repo>/patches/aiter
-rocm_versions = ["7.2"]
+rocm_versions = ["10"]        # Informational only; not read by the build
 
 [build]
-architectures = ["gfx950"]
+architectures = ["gfx950"]     # Default arch list (CLI --arch overrides; else $GPU_ARCHS, else "native")
+mode = "cpp_itfs"              # Optional global default; CLI --mode overrides, per-module `mode` wins
 
 # Static modules from AITER's optCompilerConfig.json
 [[modules]]
 name = "libmha_fwd"
 mode = "cpp_itfs"
 receipt = 700                       # CK codegen filter (default: optCompilerConfig value, typically 600)
-drop_srcs = ["mha_fwd_split.cu", "mha_fwd_batch_prefill.cu"]
-drop_directions = ["fwd_splitkv", "batch_prefill"]
+drop_srcs = ["mha_fwd_split.cu", "mha_fwd_batch_prefill.cu"]   # basenames removed from the entry's srcs
+drop_directions = ["fwd_splitkv", "batch_prefill"]             # blob_gen_cmd entries whose `-d <dir>` matches are removed
+# hsa_subdirs = ["fmha_v3_fwd"]     # Optional; overrides registry.toml's hsa_subdirs for this module (both modes)
+# Any other key is passed through as a raw override of the optCompilerConfig.json entry (applied before
+# eval, so string elements carry inner quotes like the JSON's own). Optional AITER features are opted
+# into this way; the consumer's own code must be compiled with the same -D flags:
+flags_extra_cc = ["'-DFA_WITH_NATIVE_SPLITKV=1'", "'-DFA_WITH_SINK=1'"]
 
 [[modules]]
 name = "libmha_bwd"
@@ -168,13 +177,32 @@ Produces pybind11 `.so` modules importable from Python. Requires PyTorch at both
 Produces torch-free C-linkable shared libraries. Each module exposes a C++ API under the configured namespace:
 
 ```cpp
-#include "qola_mha_fwd.h"
+#include "mha_fwd.h"       // AITER: aiter::mha_fwd_args, ck_tile::stream_config
+#include "qola_mha_fwd.h"  // QoLA: declares qola::<namespace>::mha_fwd (types forward-declared only)
 
 // With namespace = "te":
 float ret = qola::te::mha_fwd(args, stream_config);
 ```
 
+The interface headers (`qola_mha_fwd.h`, `qola_mha_bwd.h`) deliberately include no AITER/CK header -- they take their parameters by reference to types forward-declared in `qola_aiter_types.h` -- so both can be included in one translation unit (AITER's `mha_fwd.h` and `mha_bwd.h` cannot: their CK headers both define `FmhaMasks`). Include the AITER headers yourself where you construct the argument structs.
+
 Source replacement is driven by [`cpp_itfs/registry.toml`](qola/cpp_itfs/registry.toml): pybind entry points are swapped for thin C wrappers that expose a namespace-guarded C++ API.
+
+#### `registry.toml` keys
+
+One `[<module>]` table per QoLA module name (the `name` used in the manifest's `[[modules]]`), plus `[defaults]`. Paths are relative to the QoLA repo root.
+
+| Key | Applies in | Description |
+|---|---|---|
+| `drop_srcs` | cpp_itfs | Basenames of pybind sources removed from the entry's `srcs` (required; may be `[]`) |
+| `add_srcs` | cpp_itfs | QoLA wrapper sources appended to `srcs` (required) |
+| `add_includes` | cpp_itfs | Include directories prepended to the entry's `extra_include` |
+| `add_flags_extra_hip` / `add_flags_extra_cc` | cpp_itfs | Literal flags appended to the entry's `flags_extra_hip` / `flags_extra_cc` (no eval) |
+| `add_blob_gen_cmd` | cpp_itfs | Extra `blob_gen_cmd` entries, `str.format`-ed against the AITER eval namespace (`{AITER_META_DIR}`, …; `{{}}` for the output-dir placeholder) |
+| `hsa_subdirs` | both modes | `hsa/<arch>/<subdir>` blob families embedded into the `.so`; a manifest `hsa_subdirs` on the module overrides it |
+| `[defaults] version_script` | cpp_itfs | Linker version script added to every module's `extra_ldflags` (hides `aiter::*`) |
+
+Order of application for a `cpp_itfs` module: resolve the JSON entry named by the module with the manifest's raw overrides → manifest `drop_srcs`, `drop_directions`, `receipt` → registry `drop_srcs`, `add_srcs`, `add_includes`, `add_flags_extra_*`, `add_blob_gen_cmd`, `hsa_subdirs`, `version_script` → manifest `hsa_subdirs` (if set) → namespace prefix on the `.so` name.
 
 ## Build Output
 
@@ -183,6 +211,8 @@ output-dir/
   lib/                    # Compiled .so files
     te_libmha_fwd.so
     te_libmha_bwd.so
+  include/                # Public headers for consumers (verbatim copies of qola/cpp_itfs/*.h)
+    qola_config.h         #   generated: guarded `#define QOLA_NAMESPACE te` (same template as the build-time copy in qola/cpp_itfs/)
   configs/                # AITER tuning CSVs
   manifest.json           # Build metadata and per-module results
 ```

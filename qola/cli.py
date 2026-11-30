@@ -59,6 +59,16 @@ def main(argv: list[str] | None = None) -> int:
         help="GPU arch target (e.g. gfx942). Repeatable.",
     )
     build_p.add_argument(
+        "--namespace",
+        default=None,
+        help="C++ namespace for the built wrappers (qola::<namespace>::...); "
+        "also the .so name prefix (<namespace>_libmha_fwd.so). "
+        "Use INSTEAD of the manifest's [qola] namespace -- setting both is an "
+        "error (unlike --arch, this does not override). Must be a C++ "
+        "identifier. Lets one manifest that omits the namespace drive several "
+        "builds (e.g. one per GPU arch family).",
+    )
+    build_p.add_argument(
         "--mode",
         choices=["pybind", "cpp_itfs"],
         default=None,
@@ -139,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
             aiter_commit=args.aiter_commit,
             patches_dir=args.patches_dir,
             skip_checkout=args.skip_checkout,
+            namespace=args.namespace,
         )
         s = result["summary"]
         print(
