@@ -118,11 +118,13 @@ def _build_aiter_configs(core_path: str, aiter_root_dir: str) -> Any:
 # eval globals
 # ------------------------------------------------------------------
 
-def validate_and_update_archs():
+def validate_and_update_archs(resolve_native: bool = False):
     """Detertmine AITER build arch
     Lightweight alternative of aiter jit/core.py method"""
     archs = os.getenv("GPU_ARCHS", "native").split(";")
     archs = [arch.strip() for arch in archs]
+    if resolve_native and "native" in archs:
+        raise RuntimeError("Native GPU architecture resolution not implemented.")
     return archs
 
 
