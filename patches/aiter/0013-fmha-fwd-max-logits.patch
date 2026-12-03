@@ -1,8 +1,8 @@
 Subject: CK: backport of ROCm/rocm-libraries#16260 (FMHA forward max logits)
 
 The library part of https://github.com/ROCm/rocm-libraries/pull/16260 (include/ck_tile and the
-01_fmha codegen and API; commit 2f89b6b92e), ported to AITER's CK. Drop this patch once AITER's
-CK includes that PR.
+01_fmha codegen and API; merged as bf1162760e), ported to AITER's CK. Drop this patch once
+AITER's CK includes that commit.
 
 Adds fmha_fwd_args::max_logits_ptr: fp32, same layout as the LSE, sink excluded, -inf for fully
 masked rows. qr, qr_async and qr_async_trload track the exact max logits when the
