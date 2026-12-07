@@ -63,7 +63,7 @@ qola build \
 
 #### Skipping the checkout step
 
-By default, every `qola build` runs the wipe-and-reapply checkout: `git reset --hard` to the manifest's pinned commit, force-resync submodules, then reapply `patches/aiter/*.patch`. Pass `--skip-checkout` to opt out:
+By default, every `qola build` runs the wipe-and-reapply checkout: `git reset --hard` to the manifest's pinned commit, force-resync submodules, remove untracked files (`git clean -fd`), then reapply `patches/aiter/*.patch`. Pass `--skip-checkout` to opt out:
 
 ```bash
 # Run checkout once...
@@ -84,7 +84,7 @@ Hard-fails if `<aiter-root>/.git` doesn't exist — `--skip-checkout` requires a
 
 ### `qola checkout` — prepare an AITER source tree without building
 
-Runs only the AITER-prep phase of `qola build`: clones (if needed), fetches and checks out the requested commit, force-syncs submodules, and applies `patches/aiter/*.patch`. Useful when downstream consumers want a patched AITER source tree to inspect, run their own builds against, or feed into another tool.
+Runs only the AITER-prep phase of `qola build`: clones (if needed), fetches and checks out the requested commit, force-syncs submodules, removes untracked files (`git clean -fd`), applies `patches/aiter/*.patch`, and marks the files they add intent-to-add. Useful when downstream consumers want a patched AITER source tree to inspect, run their own builds against, or feed into another tool.
 
 ```bash
 # Manifest-driven: pin the commit + patches via [qola] in the manifest
