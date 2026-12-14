@@ -2,16 +2,17 @@
 // Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
 //
 // QoLA cpp_itfs wrapper for AITER's mha_fwd kernel.
-#pragma once
+//
+// No include guard: a consumer usiung several QoLA builds from one TU may include this header
+// again with QOLA_NAMESPACE redefined each time, to declare the entry points in each namespace.
+//
+// Declarations only: the parameter types are forward-declared in qola_aiter_types.h, so this
+// header does not drag in AITER / CK (and can sit in one TU next to qola_mha_bwd.h).
+// Include AITER's mha_fwd.h yourself  to construct aiter::mha_fwd_args / ck_tile::stream_config.
+#include <cstddef>
 
 #include "qola_common.h"
-#include "mha_fwd.h"  // aiter::mha_fwd_args, aiter::mha_fwd()
-#if ENABLE_CK
-// CK-free builds (ENABLE_CK==0, e.g. the gfx1250 v3-only tier) get
-// ck_tile::stream_config from ck_tile_shim.h via aiter_hip_common.h; pulling the
-// real header in too would redefine the struct. Mirror mha_fwd.h's guard.
-#include "ck_tile/host/stream_config.hpp"
-#endif
+#include "qola_aiter_types.h"
 
 QOLA_NS_BEGIN
 
@@ -27,7 +28,7 @@ __attribute__((visibility("default"))) size_t mha_fwd_workspace_size(const aiter
 
 #if FA_WITH_SINK
 __attribute__((visibility("default")))
-bool mha_fwd_with_sink_supported(const aiter::mha_fwd_args& a);
+bool mha_fwd_with_sink_asm_supported(const aiter::mha_fwd_args& a);
 #endif
 
 QOLA_NS_END

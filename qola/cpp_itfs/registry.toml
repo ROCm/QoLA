@@ -17,6 +17,10 @@
 #                          don't belong in the upstream optCompilerConfig
 #                          (e.g. enabling FAV2/FAV3 dispatch paths in
 #                          ``mha_fwd.cu``).  Plain strings, no eval.
+#   add_flags_extra_cc   - same, appended to ``flags_extra_cc``.
+#   hsa_subdirs          - hsa/<arch>/<subdir> ASM blob families embedded
+#                          into the .so (both build modes; a manifest
+#                          ``hsa_subdirs`` on the module overrides this).
 #   add_blob_gen_cmd     - extra ``blob_gen_cmd`` entries appended to the
 #                          upstream list.  Strings are ``str.format``-ed
 #                          against the AITER eval namespace, so e.g.

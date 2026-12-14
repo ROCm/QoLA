@@ -14,6 +14,7 @@ qola/
     variant_matrix.py              MHA variant expansion from manifest declarations
   cpp_itfs/
     qola_common.h                  QOLA_NS_BEGIN/END/NS() macros for namespace collision prevention
+    qola_aiter_types.h             Forward declarations of the AITER/CK arg types the wrappers take
     qola_mha_fwd.h                 Namespace wrapper for AITER's mha_fwd
     qola_mha_fwd.cu                Thin entry point — delegates to aiter::mha_fwd()
     qola_mha_bwd.h                 Namespace wrapper for AITER's mha_bwd
@@ -53,12 +54,19 @@ AITER's `optCompilerConfig.json` entries contain `eval()`-able f-strings referen
 
 Each cpp_itfs wrapper replaces the pybind entry point + torch interface with a raw-pointer args struct and a function taking `hipStream_t`. The caller owns all device memory and stream lifecycle. This mirrors AITER's own `csrc/cpp_itfs/` pattern (`libmha_fwd`, `libmha_bwd`).
 
+`registry.toml` has one `[<module>]` table per QoLA module name (== the `optCompilerConfig.json` key == the `.so` name after the namespace prefix) plus `[defaults]` (`config.py::_apply_cpp_itfs`, `load_manifest`):
+- `drop_srcs`, `add_srcs` (required), `add_includes`, `add_flags_extra_hip`, `add_flags_extra_cc`, `add_blob_gen_cmd` — cpp_itfs-only source/flag/blob rewrites of the resolved entry (appended/prepended, never replacing).
+- `hsa_subdirs` — ASM blob families to embed; both modes; a manifest `hsa_subdirs` on the module overrides it.
+- `[defaults] version_script` — linker version script for every cpp_itfs module.
+
+Manifest `[[modules]]` keys consumed by QoLA: `name`, `mode`, `drop_srcs`, `drop_directions`, `hsa_subdirs`, `receipt`; every other key is passed through as a raw override of the JSON entry (applied before eval). `[qola] rocm_versions` is not read by the build.
+
 ### Symbol collision prevention
 
-The manifest's `[qola] namespace = "te"` causes:
+The manifest's `[qola] namespace = "te"` or, for a manifest that omits it, `qola build --namespace te` (exactly one of the two, both is an error, unlike `--arch` which overrides) causes:
 - `.so` name prefix: `te_libmha_fwd.so`
 - C++ namespace: `qola::te::mha_fwd()`
-- Compile flag: `-DQOLA_NAMESPACE=te`
+- Guarded default `#define QOLA_NAMESPACE te` in the generated `qola_config.h` (a consumer that defines `QOLA_NAMESPACE` itself wins).
 
 Use `QOLA_NS(sym)` macro in C++ to reference the correctly-namespaced symbol.
 
